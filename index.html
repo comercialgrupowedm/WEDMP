@@ -829,6 +829,51 @@ iniciar();
       +'<ol style="margin:12px 4px 4px 22px;font-size:14px;line-height:1.7">'+pasos+'</ol>'
       +'<button class="tb" style="width:100%;margin-top:12px;height:44px;background:var(--navy);font-size:14px;font-weight:800" onclick="cerrarSheet()">Entendido</button>');
   };
+  /* ── 🔩 Pedir herramientas (botón flotante) ── */
+  (function(){
+    var TIPOS=[['Broca','broca'],['Escariador punta plana','escari plana'],['Escariador punta redonda','escari redonda'],['Fresa','fresa'],['Inserto','inserto'],['Machuelo','machuelo'],['Otra (buscar por nombre)','']];
+    var H={tipo:0,txt:'',res:[],cart:[],op:'',maq:'',tab:'pedir',tm:null};
+    var Ee=function(x){ return String(x==null?'':x).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+    var ESTN={PEDIDA:'⏳ Pedida',SIN_STOCK:'❌ Sin stock',ENTREGADA:'✅ Entregada',DEVUELTA:'↩ Devuelta',CANCELADA:'Cancelada'};
+    var fab=document.createElement('button'); fab.id='hr-fab'; fab.textContent='🔩 Herramientas';
+    fab.style.cssText='position:fixed;right:12px;bottom:calc(70px + env(safe-area-inset-bottom));z-index:40;border:0;border-radius:99px;background:var(--navy);color:#fff;font-weight:800;font-size:13px;padding:12px 16px;box-shadow:0 4px 14px rgba(0,0,0,.3);display:none';
+    fab.onclick=function(){ H.tab='pedir'; hrPintar(); hrBuscar(); }; document.body.appendChild(fab);
+    setInterval(function(){ try{ fab.style.display=(S&&S.ses&&!$('ov').classList.contains('open'))?'block':'none'; }catch(e){} },800);
+    function hrPintar(){
+      var tabs='<div class="seg"><button class="'+(H.tab==='pedir'?'on':'')+'" onclick="hrTab(\'pedir\')">＋ Pedir</button><button class="'+(H.tab==='mis'?'on':'')+'" onclick="hrTab(\'mis\')">📋 Mis pedidos</button></div>';
+      var b;
+      if(H.tab==='pedir') b=tabs+'<div style="font-weight:800;font-size:16px;margin-bottom:8px">🔩 Pedir herramientas</div>'
+        +'<label style="font-size:12px;font-weight:700;color:var(--muted)">OP</label><input id="hr-op" inputmode="numeric" placeholder="Número de OP" value="'+Ee(H.op)+'" oninput="hrSet(\'op\',this.value)" style="width:100%;margin-bottom:8px">'
+        +'<label style="font-size:12px;font-weight:700;color:var(--muted)">Máquina (opcional)</label><input id="hr-maq" placeholder="Ej: Torno CNC" value="'+Ee(H.maq)+'" oninput="hrSet(\'maq\',this.value)" style="width:100%;margin-bottom:8px">'
+        +'<label style="font-size:12px;font-weight:700;color:var(--muted)">Tipo de herramienta</label><select id="hr-tipo" onchange="hrTipo(this.value)" style="width:100%;margin-bottom:8px">'+TIPOS.map(function(t,i){ return '<option value="'+i+'" '+(H.tipo===i?'selected':'')+'>'+t[0]+'</option>'; }).join('')+'</select>'
+        +'<input id="hr-txt" placeholder="Medida o material (ej: HSS, Ø8, M6)" value="'+Ee(H.txt)+'" oninput="hrTxt(this.value)" style="width:100%;margin-bottom:6px">'
+        +'<div id="hr-res" style="max-height:200px;overflow:auto;border:1px solid var(--border);border-radius:12px;background:#fff"></div>'
+        +'<div style="font-weight:800;margin:12px 0 4px">🛒 Tu pedido</div><div id="hr-cart"></div>'
+        +'<button class="tb" style="width:100%;margin-top:10px;height:48px;font-size:15px;font-weight:800" onclick="hrEnviar()">📨 Enviar pedido</button>';
+      else b=tabs+'<div id="hr-mis" style="color:var(--muted)">Cargando…</div>';
+      sheet(b+'<button class="tb" style="width:100%;margin-top:8px;height:42px;background:#64748b" onclick="cerrarSheet()">Cerrar</button>'); if(H.tab==='pedir') hrCart(); }
+    window.hrSet=function(k,v){ H[k]=v; };
+    window.hrTab=function(t){ H.tab=t; hrPintar(); if(t==='pedir') hrBuscar(); else hrMis(); };
+    window.hrTipo=function(i){ H.tipo=Number(i)||0; hrBuscar(); };
+    window.hrTxt=function(v){ H.txt=v; clearTimeout(H.tm); H.tm=setTimeout(hrBuscar,350); };
+    async function hrBuscar(){ var b=$('hr-res'); if(!b) return; b.innerHTML='<div style="padding:10px;color:var(--muted)">Buscando…</div>';
+      try{ H.res=await sb.rpc('herr_catalogo_planta',{p_token:S.ses.token,p_q:(TIPOS[H.tipo][1]+' '+H.txt).trim()})||[]; }catch(e){ if($('hr-res')) $('hr-res').innerHTML='<div style="padding:10px;color:#dc2626">'+Ee(e.message||e)+'</div>'; return; }
+      if(!$('hr-res')) return;
+      $('hr-res').innerHTML=H.res.length?H.res.map(function(r,i){ var st=Number(r.stock)||0; return '<div style="display:flex;gap:8px;align-items:center;padding:9px 10px;border-bottom:1px solid var(--border)"><div style="flex:1;min-width:0"><b style="font-size:13px">'+Ee(r.nombre)+'</b><div style="font-size:11px;color:var(--muted)">'+Ee(r.codigo||'')+' · '+(st<=0?'Sin stock':'Hay '+st)+'</div></div><button class="tb" style="min-width:44px;height:38px" onclick="hrAdd('+i+')">＋</button></div>'; }).join(''):'<div style="padding:10px;color:var(--muted)">Sin resultados. Prueba otra medida.</div>'; }
+    window.hrAdd=function(i){ var r=H.res[i]; if(!r) return; var x=H.cart.find(function(c){ return c.id===r.id; }); if(x) x.cant++; else H.cart.push({id:r.id,nombre:r.nombre,cant:1}); hrCart(); };
+    window.hrQuitar=function(i){ H.cart.splice(i,1); hrCart(); };
+    window.hrCant=function(i,v){ var n=Number(v); if(n>0&&H.cart[i]) H.cart[i].cant=n; };
+    function hrCart(){ var b=$('hr-cart'); if(!b) return; b.innerHTML=H.cart.length?H.cart.map(function(c,i){ return '<div style="display:flex;gap:8px;align-items:center;margin:5px 0"><div style="flex:1;font-size:13px">'+Ee(c.nombre)+'</div><input type="number" min="1" value="'+c.cant+'" onchange="hrCant('+i+',this.value)" style="width:64px"><button class="tb" style="height:38px;background:#94a3b8" onclick="hrQuitar('+i+')">✕</button></div>'; }).join(''):'<div style="font-size:12px;color:var(--muted)">Toca ＋ en lo que necesitas.</div>'; }
+    window.hrEnviar=async function(){
+      if(!H.cart.length){ toast('Agrega al menos una herramienta',1); return; }
+      if(!String(H.op).trim()&&!String(H.maq).trim()){ toast('Escribe la OP o la máquina',1); return; }
+      try{ var r=await sb.rpc('herr_pedir_planta',{p_token:S.ses.token,p_items:H.cart.map(function(c){ return {corte_id:c.id,cantidad:c.cant}; }),p_op:String(H.op).trim()||null,p_maquina:String(H.maq).trim()||null,p_nota:null});
+        H.cart=[]; toast('✅ Pedido enviado ('+((r&&r.n)||1)+')'); cerrarSheet(); }catch(e){ toast('❌ '+(e.message||e),1); } };
+    async function hrMis(){ var b=$('hr-mis'); if(!b) return; var L=[];
+      try{ L=await sb.rpc('herr_listar_planta',{p_token:S.ses.token})||[]; }catch(e){ b.innerHTML=Ee(e.message||e); return; }
+      if(!$('hr-mis')) return;
+      $('hr-mis').innerHTML=L.length?L.map(function(p){ return '<div style="padding:9px 2px;border-bottom:1px solid var(--border);color:var(--text)"><b style="font-size:13px">#'+p.numero+' · '+Ee(p.nombre)+' × '+p.cantidad+'</b><div style="font-size:12px;color:var(--muted)">'+(ESTN[p.estado]||p.estado)+(p.op?' · OP '+Ee(p.op):'')+'</div></div>'; }).join(''):'Aún no has pedido herramientas.'; }
+  })();
   if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){ window.addEventListener('load',function(){ navigator.serviceWorker.register('sw-planta.js').catch(function(){}); }); }
 })();
 
